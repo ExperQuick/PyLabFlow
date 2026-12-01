@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/logo.svg" alt="PyLabFlow Logo" width="160" />
+<img src="assets/pylabflow-logo.svg" alt="PyLabFlow Logo" width="160" />
 
 # PyLabFlow
 
