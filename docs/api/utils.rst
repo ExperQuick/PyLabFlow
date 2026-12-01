@@ -1,4 +1,4 @@
-.. currentmodule:: utils
+.. currentmodule:: plf.utils
 
 utils
 ======

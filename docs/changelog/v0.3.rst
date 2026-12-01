@@ -3,7 +3,7 @@ v0.3
 
 supporting seamless transfer of experiments(ppls) accross system.
 
-added   `clone in lab <../api/lab.html#plf.lab.lab_clone>`_
+added `create_clone <../api/lab.html#plf.lab.create_clone>`_ and `init_clone <../api/lab.html#plf.lab.init_clone>`_ in lab
 
 
-added  `transfer loc & src mapping  in PipeLine <../api/_pipeline.html#plf._pipeline.PipeLine>`_
+added `transfer loc & src mapping in PipeLine <../api/experiment.html#plf.experiment.PipeLine>`_

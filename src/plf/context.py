@@ -9,7 +9,6 @@ import os
 import sys
 import inspect
 import json
-from ipykernel.connect import get_connection_file
 
 _CONTEXT_DATA = {}
 
@@ -105,9 +104,19 @@ def get_caller() -> str:
     Returns a string like 'jupyter_session:<id>' or 'script:<filename>'.
     """
     try:
+        from ipykernel.connect import get_connection_file
+
         with open(get_connection_file(), encoding="utf-8") as c:
             caller = json.load(c)["jupyter_session"]
-    except (FileNotFoundError, json.JSONDecodeError, KeyError, OSError, RuntimeError):
+    except (
+        ImportError,
+        ModuleNotFoundError,
+        FileNotFoundError,
+        json.JSONDecodeError,
+        KeyError,
+        OSError,
+        RuntimeError,
+    ):
         if len(sys.argv) > 0 and sys.argv[0]:  # means it's being run as a script
             caller = f"script:{os.path.basename(sys.argv[0])}"
         else:

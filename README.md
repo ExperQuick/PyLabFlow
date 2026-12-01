@@ -1,5 +1,8 @@
-# PyLabFlow 
 <div align="center">
+
+<img src="assets/logo.svg" alt="PyLabFlow Logo" width="160" />
+
+# PyLabFlow
 
 [![Documentation Status](https://readthedocs.org/projects/PyLabFlow/badge/?version=latest)](https://PyLabFlow.readthedocs.io/en/latest/?badge=latest) 
 [![PyPI version](https://badge.fury.io/py/PyLabFlow.svg?icon=si%3Apython)](https://pypi.org/project/PyLabFlow/)
@@ -10,7 +13,7 @@
 
 ## Domain-Independent, Secure, and Offline Computational Research Management
 
-PyLabFlow is a self-contained Python framework for managing computational research experiments. It is designed to work with various domains, from machine learning and data processing to simulation and numerical analysis. Built on the principles of flexibility, reproducibility, and data privacy, PyLabFlow allows researchers to define, run, track, and transfer entire custom workflows offline.
+PyLabFlow is a self-contained Python framework for managing computational research experiments. It is designed to work with various domains, from machine learning and data processing to simulation and numerical analysis. Built on the principles of flexibility, reproducibility, and data privacy, PyLabFlow allows researchers to define, run, track, and archive entire custom workflows offline.
 
 PyLabFlow is **domain-agnostic**, leveraging abstract `Component` and `WorkFlow` classes that users can customize to fit their needs. This makes it ideal for use with frameworks like **PyTorch**, **TensorFlow**, or any other complex pipeline structures used in scientific computing.
 
@@ -33,8 +36,8 @@ PyLabFlow is **domain-agnostic**, leveraging abstract `Component` and `WorkFlow`
 - **Reproducibility Guarantee**:
   - Each pipeline (PPL) is uniquely identified by the cryptographic hash of its entire configuration, preventing configuration drift and ensuring exact reproducibility.
 
-- **Seamless Transfer**:
-  - Easily archive experiments, or transfer project setups (including configurations and output artifacts) between local directories, cloud storage, or high-performance computing (HPC) nodes without path reconfiguration.
+- **Experiment Archiving**:
+  - Easily archive and unarchive experiments (moving configurations and output artifacts between active storage and archive directories) to keep your workspace clean.
 
 - **Session Logging**:
   - Automatic tracking of the session origin (e.g., Jupyter session, script filename) and execution time for enhanced auditability.
@@ -111,7 +114,7 @@ Since PyLabFlow is domain-independent, you define your experiment logic by subcl
 ```python
 import os
 from plf.utils import WorkFlow, Component
-from typing import Dict, Any
+from typing import Dict, Any, Optional
 
 # A generic computational component
 class MyComputationalComponent(Component):
@@ -121,19 +124,24 @@ class MyComputationalComponent(Component):
 
 # Define the flow that combines components and executes the run logic
 class GenericDataWorkflow(WorkFlow):
-    
+    def __init__(self):
+        super().__init__()
+        self.template = {"data_source", "algorithm"}
+        self.paths = {"results"}
+
+    def _setup(self, args: Dict[str, Any]):
+        pass
+
     # Initialize the pipeline run configuration
     def new(self, args: Dict[str, Any]):
         # Ensure all required configuration keys are provided
         if not self.template.issubset(set(args.keys())):
-            raise ValueError(f'the args should have {", ".join(self.template- set(list(args.keys())))}')
-        
-        
+            raise ValueError(f'the args should have {", ".join(self.template - set(args.keys()))}')
 
     # Perform setup (e.g., loading large datasets/models into memory)
     def prepare(self):
-        self.data_source = self.load_component(**args['data_source'])
-        self.algorithm = self.load_component(**args['algorithm'])
+        self.data_source = self.load_component(**self.P.cnfg['args']['data_source'])
+        self.algorithm = self.load_component(**self.P.cnfg['args']['algorithm'])
         print("Preparing workflow: loading external data or setting up environment...")
         return True
 
@@ -144,7 +152,7 @@ class GenericDataWorkflow(WorkFlow):
         print(f"Final result: {result}")
 
     # Define standardized paths for saving artifacts
-    def get_path(self, of: str, pplid: str, args: Dict) -> str:
+    def get_path(self, of: str, pplid: str, args: Optional[Dict] = None) -> str:
         if of == 'results':
             return os.path.join(self.P.settings['data_path'], 'Results', f'{pplid}_output.txt')
         raise NotImplementedError(f"Path for artifact type '{of}' is not defined in GenericDataWorkflow.")
@@ -207,26 +215,6 @@ The `plf.experiment` module provides powerful tools for managing your PPL databa
 
 ---
 
-## 🖥 CLI Usage (`plf`)
-
-After installing PyLabFlow, the `plf` command is available in your terminal.
-
-```bash
-plf --help                             # list all commands
-plf status                             # show PPL status table
-plf list                               # list active PPL IDs
-plf run <pplid>                        # run a pipeline
-plf archive <pplid>                    # archive a pipeline
-plf delete <pplid>                     # delete from archive
-plf stop                               # gracefully stop running pipeline(s)
-plf export <pplid> --format yaml       # export config (yaml or json)
-plf init --config settings.json        # initialize lab from config file
-```
-
-The CLI auto-detects your lab by walking up from the current directory looking for `settings.json`, similar to how `git` finds `.git/`. You can also pass `--settings <path>` explicitly.
-
----
-
 ## 📜 License
 
 This project is licensed under the **Apache License 2.0**.  © 2025 BBEK Anand
@@ -234,7 +222,7 @@ This project is licensed under the **Apache License 2.0**.  © 2025 BBEK Anand
 
 
 
-If you use PyLabFlow in your research, please consider citing it's ititial version:
+If you use PyLabFlow in your research, please consider citing its initial version:
 
 ```bibtex
 @article{Hati2025PyTorchLabFlow,

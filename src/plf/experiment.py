@@ -2,7 +2,7 @@
 This module  have all  function  for initiating pipeline and training
 """
 
-from typing import Optional, Dict, List
+from typing import Optional, Dict, List, Union, Any
 import json
 import os
 import shutil
@@ -15,15 +15,19 @@ from ._pipeline import PipeLine, TransferContext
 
 
 __all__ = [
-    "PipeLine","TransferContext",
+    "PipeLine",
+    "TransferContext",
     "get_ppls",
     "get_ppl_details",
     "get_ppl_status",
+    "multi_run",
+    "get_runnings",
     "archive_ppl",
     "delete_ppl",
     "transfer_ppl",
     "group_by_common_columns",
-    'filter_ppls'
+    "filter_ppls",
+    "get_matching_ppls",
 ]
 
 
@@ -83,41 +87,42 @@ def get_ppl_status(ppls: Optional[list] = None) -> pd.DataFrame:
     df = pd.DataFrame.from_dict(data, orient='index')
     return df
 
-def multi_run(ppls: Dict[str, int], last_epoch: int = 10, patience: int = 5) -> None:
+def multi_run(ppls: Union[List[str], Dict[str, Any]]) -> None:
     """
-    Train multiple pipelines up to a maximum number of epochs with optional patience.
+    Prepare and run multiple pipelines sequentially.
 
     Parameters
     ----------
-    ppls : dict[str, int]
-        Dictionary of pipeline IDs to some integer values (usage unclear).
-    last_epoch : int, optional
-        Maximum number of epochs to train each pipeline, by default 10.
-    patience : int, optional
-        Number of epochs to wait for improvement before stopping (currently unused), by default 5.
+    ppls : list[str] or dict[str, Any]
+        Pipeline IDs (or dictionary keyed by pipeline ID) to run.
 
     Raises
     ------
     ValueError
         If any pipeline ID in `ppls` is not found in the existing pipelines.
     """
+    if isinstance(ppls, str):
+        ppls = [ppls]
     exs = get_ppls()
-    if not all(ex in ppls for ex in exs):
-        raise ValueError(f"pplids should be from {', '.join(exs)}")
+    missing = [p for p in ppls if p not in exs]
+    if missing:
+        raise ValueError(
+            f"Unknown pipeline ID(s): {', '.join(missing)}. "
+            f"pplids should be from {', '.join(exs)}"
+        )
     for exp in ppls:
         P = PipeLine(pplid=exp)
         P.prepare()
         P.run()
 
+
 def get_runnings():
-    db = Db(db_path=f"{PipeLine().settings['data_path']}/ppls.db")
+    with Db(db_path=f"{get_shared_data()['data_path']}/ppls.db") as db:
+        cursor = db.execute("SELECT * FROM runnings")
+        rows = cursor.fetchall()
+        col_names = [desc[0] for desc in cursor.description]
 
-    cursor = db.execute("SELECT * FROM runnings")
-    rows = cursor.fetchall()
-    col_names = [desc[0] for desc in cursor.description]
-
-    df = pd.DataFrame(rows, columns=col_names)
-    return df
+    return pd.DataFrame(rows, columns=col_names)
 
 
 
@@ -153,17 +158,18 @@ def archive_ppl(ppls: List[str], reverse: bool = False) -> None:
             return os.path.join(data_path, "Archived", *parts)
 
     for pplid in ppls:
+        file_moves = []
+        db = None
         try:
             # Choose correct DB
             db_path = os.path.join(data_path, "Archived" if reverse else "", "ppls.db")
             db = Db(db_path=db_path)
 
             if not reverse:
-
                 df = get_runnings()
-                if pplid in df['pplid']:
+                if pplid in df["pplid"].values:
                     print(f"pplid: {pplid} is running ")
-                    print(df[df['pplid']==pplid].values)
+                    print(df[df["pplid"] == pplid].values)
                     continue
 
             # Prepare pipeline
@@ -173,22 +179,24 @@ def archive_ppl(ppls: List[str], reverse: bool = False) -> None:
                 if not os.path.exists(cfg_path):
                     print(f"Missing archived config for {pplid}: {cfg_path}")
                     continue
-                with open(cfg_path) as fl:
+                with open(cfg_path, encoding="utf-8") as fl:
                     P.cnfg = json.load(fl)
-                    P.pplid = P.cnfg['pplid']
-                    P.settings['data_path'] = os.path.join(P.settings['data_path'], "Archived")
+                    P.pplid = P.cnfg["pplid"]
+                    P.settings = P.settings.copy()
+                    P.settings["data_path"] = os.path.join(P.settings["data_path"], "Archived")
             else:
                 P.load(pplid=pplid)
 
             file_paths = [P.get_path(p) for p in P.paths]
 
-            # Start moving files
-            file_moves = []
-
             for src in file_paths:
                 src = os.path.abspath(src)
 
-                if not src.startswith(data_path):
+                try:
+                    in_data_path = os.path.commonpath([src, data_path]) == data_path
+                except ValueError:
+                    in_data_path = False
+                if not in_data_path:
                     print(f"Skipping unrelated file: {src}")
                     continue
 
@@ -229,7 +237,8 @@ def archive_ppl(ppls: List[str], reverse: bool = False) -> None:
                     print(f"Rollback failed for {dst}: {rollback_err}")
 
         finally:
-            db.close()
+            if db is not None:
+                db.close()
 
 def filter_ppls(
         query: str, ppls: Optional[List[str]] = None, params: bool = False
@@ -293,14 +302,10 @@ def get_matching_ppls(
     )
 
 
-import os
-import shutil
-from typing import List
-
 def delete_ppl(ppls: List[str]) -> None:
     """
     Permanently delete archived pipelines, including config files,
-    logging files, and database records.
+    workflow artifacts, and database records.
 
     Parameters
     ----------
@@ -311,7 +316,8 @@ def delete_ppl(ppls: List[str]) -> None:
     if isinstance(ppls, str):
         ppls = [ppls]
 
-    archive_path = os.path.join(settings["data_path"], "Archived")
+    data_path = os.path.abspath(settings["data_path"])
+    archive_path = os.path.join(data_path, "Archived")
     db_path = os.path.join(archive_path, "ppls.db")
 
     if not os.path.exists(db_path):
@@ -319,132 +325,179 @@ def delete_ppl(ppls: List[str]) -> None:
         return
 
     db = Db(db_path=db_path)
-    existing = [i[0] for i in db.query("SELECT pplid FROM ppls")]
+    try:
+        existing = [i[0] for i in db.query("SELECT pplid FROM ppls")]
 
-    for pplid in ppls:
-        if pplid not in existing:
-            print(f"Pipeline '{pplid}' not found in archive. Skipping.")
-            continue
+        for pplid in ppls:
+            if pplid not in existing:
+                print(f"Pipeline '{pplid}' not found in archive. Skipping.")
+                continue
 
-        try:
-            # Delete config file
-            cfg_path = os.path.join(archive_path, "config", f"{pplid}.json")
-            if os.path.exists(cfg_path):
-                os.remove(cfg_path)
-                print(f"Deleted config: {cfg_path}")
-            else:
-                print(f"Config file not found: {cfg_path}")
-
-            # Delete logging files
-            for log in settings["logging"]:
-                log_path = os.path.join(archive_path, *log.split("."))
-                if os.path.exists(log_path):
-                    if os.path.isdir(log_path):
-                        shutil.rmtree(log_path)
-                    else:
-                        os.remove(log_path)
-                    print(f"Deleted log path: {log_path}")
+            try:
+                cfg_path = os.path.join(archive_path, "Configs", f"{pplid}.json")
+                paths_to_delete = []
+                if os.path.exists(cfg_path):
+                    P = PipeLine()
+                    P.settings = P.settings.copy()
+                    P.settings["data_path"] = archive_path
+                    with open(cfg_path, encoding="utf-8") as fl:
+                        P.cnfg = json.load(fl)
+                    P.pplid = P.cnfg.get("pplid", pplid)
+                    try:
+                        paths_to_delete = [P.get_path(p) for p in P.paths]
+                    except Exception as wf_err:
+                        print(f"Warning: could not resolve workflow paths for '{pplid}': {wf_err}")
+                        paths_to_delete = [cfg_path]
                 else:
-                    print(f"Log path not found: {log_path}")
+                    print(f"Config file not found: {cfg_path}")
 
-            # Delete DB entry
-            db.execute("DELETE FROM ppls WHERE pplid = ?", (pplid,))
-            print(f"Deleted DB record for: {pplid}")
+                for path in paths_to_delete:
+                    abs_path = os.path.abspath(path)
+                    try:
+                        in_archive = os.path.commonpath([abs_path, archive_path]) == archive_path
+                    except ValueError:
+                        in_archive = False
+                    if not in_archive:
+                        print(f"Skipping unrelated file: {abs_path}")
+                        continue
+                    if os.path.exists(abs_path):
+                        if os.path.isdir(abs_path):
+                            shutil.rmtree(abs_path)
+                        else:
+                            os.remove(abs_path)
+                        print(f"Deleted: {abs_path}")
 
-        except Exception as e:
-            print(f"Error while deleting '{pplid}': {e}")
+                # Delete DB entry
+                db.execute("DELETE FROM ppls WHERE pplid = ?", (pplid,))
+                print(f"Deleted DB record for: {pplid}")
 
-    db.close()
+            except Exception as e:
+                print(f"Error while deleting '{pplid}': {e}")
+    finally:
+        db.close()
+
+
+def _ensure_ppls_db(db_path: str) -> None:
+    os.makedirs(os.path.dirname(db_path), exist_ok=True)
+    with Db(db_path=db_path) as db:
+        db.execute(
+            """
+            CREATE TABLE IF NOT EXISTS ppls (
+                pplid TEXT PRIMARY KEY,
+                args_hash TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'init'
+                    CHECK(status IN ('init', 'running', 'frozen', 'cleaned')),
+                created_time TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            """
+        )
+
 
 def transfer_ppl(
     ppls: List[str], transfer_type: str = "export", mode: str = "copy", env=True
 ) -> None:
     """
-        Transfers pipeline data between main storage and transfer folder.
+    Transfers pipeline data between main storage and local Transfer folder.
 
-        Args
-        ----
-            ppls (list[str]): List of pipeline IDs to transfer.
-            transfer_type (str, optional): Type of transfer, either 'export' (default) or 'import'.
-                'export' moves data from main storage to transfer folder,
-                'import' moves data from transfer folder back to main storage.
-            mode (str, optional): Transfer mode, either 'copy' (default) or 'move'.
-                'copy' duplicates files, 'move' relocates files.
-        
-
-        Raises
-        ------
-            ValueError: If `transfer_type` or `mode` is invalid,
-                        or if any pipeline ID is not found in the source records.
-
-        Returns
-        -------
-            None
+    Parameters
+    ----------
+    ppls : list[str]
+        List of pipeline IDs to transfer.
+    transfer_type : str, optional
+        Type of transfer, either 'export' (default) or 'import'.
+    mode : str, optional
+        Transfer mode, either 'copy' (default) or 'move'.
+    env : bool, optional
+        Retained for signature compatibility.
     """
-
     settings = get_shared_data()
 
     if isinstance(ppls, str):
         ppls = [ppls]
 
-    base_path = settings["data_path"]
+    if mode not in ("copy", "move"):
+        raise ValueError(f"Invalid mode: {mode}. Expected 'copy' or 'move'.")
+
+    base_path = os.path.abspath(settings["data_path"])
+    transfer_path = os.path.join(base_path, "Transfer")
 
     if transfer_type == "export":
         source = base_path
-        destin = f"{base_path}/Transfer"
+        destin = transfer_path
+        _ensure_ppls_db(os.path.join(destin, "ppls.db"))
     elif transfer_type == "import":
-        source = f"{base_path}/Transfer"
+        source = transfer_path
         destin = base_path
+        if not os.path.exists(os.path.join(source, "ppls.db")):
+            raise FileNotFoundError(f"Transfer DB not found: {os.path.join(source, 'ppls.db')}")
     else:
         raise ValueError(
             f"Invalid transfer_type: {transfer_type}. Expected 'export' or 'import'."
         )
 
-    df = pd.read_csv(f"{source}/ppls.csv")
-    records = df["name"] if "name" in df.columns else df["pplid"]
+    src_db = Db(db_path=os.path.join(source, "ppls.db"))
+    dest_db = Db(db_path=os.path.join(destin, "ppls.db"))
+    try:
+        src_rows = {
+            row[0]: row
+            for row in src_db.query("SELECT pplid, args_hash, status FROM ppls")
+        }
+        invalid = [p for p in ppls if p not in src_rows]
+        if invalid:
+            raise ValueError(f"One or more of ppls: {invalid} is/are invalid")
 
-    if not all(exp in records.values for exp in ppls):
-        raise ValueError(f"One or more of ppls: {ppls} is/are invalid")
+        if transfer_type == "export" and mode == "move":
+            running_df = get_runnings()
+            running = [p for p in ppls if p in running_df["pplid"].values]
+            if running:
+                raise RuntimeError(f"Cannot move running pipeline(s): {', '.join(running)}")
 
-    if mode == "copy":
-        for exp in ppls:
-            shutil.copy2(f"{source}/Configs/{exp}.json", f"{destin}/Configs/{exp}.json")
-            shutil.copy2(
-                f"{source}/Histories/{exp}.csv", f"{destin}/Histories/{exp}.csv"
+        for pplid in ppls:
+            cfg_path = os.path.join(source, "Configs", f"{pplid}.json")
+            if not os.path.exists(cfg_path):
+                raise FileNotFoundError(f"Config not found for {pplid}: {cfg_path}")
+
+            P = PipeLine()
+            P.settings = P.settings.copy()
+            P.settings["data_path"] = source
+            with open(cfg_path, encoding="utf-8") as fl:
+                P.cnfg = json.load(fl)
+            P.pplid = P.cnfg.get("pplid", pplid)
+
+            file_paths = [P.get_path(p) for p in P.paths]
+            for src in file_paths:
+                abs_src = os.path.abspath(src)
+                try:
+                    in_source = os.path.commonpath([abs_src, source]) == source
+                except ValueError:
+                    in_source = False
+                if not in_source or not os.path.exists(abs_src):
+                    continue
+
+                rel = os.path.relpath(abs_src, source)
+                abs_dst = os.path.join(destin, rel)
+                os.makedirs(os.path.dirname(abs_dst), exist_ok=True)
+
+                if mode == "copy":
+                    if os.path.isdir(abs_src):
+                        shutil.copytree(abs_src, abs_dst, dirs_exist_ok=True)
+                    else:
+                        shutil.copy2(abs_src, abs_dst)
+                else:
+                    shutil.move(abs_src, abs_dst)
+
+            pid, args_hash, status = src_rows[pplid]
+            dest_db.execute(
+                "INSERT OR REPLACE INTO ppls (pplid, args_hash, status) VALUES (?, ?, ?)",
+                (pid, args_hash, status),
             )
-            shutil.copytree(f"{source}/Weights/{exp}", f"{destin}/Weights/{exp}")
-            shutil.copytree(f"{source}/Gradients/{exp}", f"{destin}/Gradients/{exp}")
-
-        if "name" in df.columns:
-            df_to_transfer = df[df["name"].isin(ppls)]
-        else:
-            df_to_transfer = df[df["pplid"].isin(ppls)]
-        df_to_transfer.to_csv(f"{destin}/ppls.csv", mode="a", header=False, index=False)
-        print(f"{ppls} are transferred successfully")
-
-    elif mode == "move":
-        for exp in ppls:
-            shutil.move(f"{source}/Weights/{exp}", f"{destin}/Weights/")
-            shutil.move(f"{source}/Configs/{exp}.json", f"{destin}/Configs/{exp}.json")
-            shutil.move(
-                f"{source}/Histories/{exp}.csv", f"{destin}/Histories/{exp}.csv"
-            )
-            shutil.move(f"{source}/Gradients/{exp}", f"{destin}/Gradients/")
-
-        if "name" in df.columns:
-            df_to_move = df[df["name"].isin(ppls)]
-            df_remaining = df[~df["name"].isin(ppls)]
-        else:
-            df_to_move = df[df["pplid"].isin(ppls)]
-            df_remaining = df[~df["pplid"].isin(ppls)]
-
-        df_remaining.to_csv(f"{source}/ppls.csv", index=False)
-        df_to_move.to_csv(f"{destin}/ppls.csv", mode="a", header=False, index=False)
+            if mode == "move":
+                src_db.execute("DELETE FROM ppls WHERE pplid = ?", (pplid,))
 
         print(f"{ppls} are transferred successfully")
-
-    else:
-        raise ValueError(f"Invalid mode: {mode}. Expected 'copy' or 'move'.")
+    finally:
+        src_db.close()
+        dest_db.close()
 
 
 def group_by_common_columns(

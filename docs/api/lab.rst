@@ -1,4 +1,4 @@
-.. currentmodule:: lab
+.. currentmodule:: plf.lab
 
 lab
 ===

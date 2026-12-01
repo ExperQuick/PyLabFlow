@@ -1,4 +1,4 @@
-.. currentmodule:: context
+.. currentmodule:: plf.context
 
 context
 ========

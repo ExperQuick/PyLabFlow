@@ -149,7 +149,6 @@ class Component(ABC):
                     f"Component '{self.loc}' does not implement '_setup'"
                 ) from exc
         
-        traceback.print_exc()
         raise ValueError(f"Arguments {args} are incompatible with '{self.loc}'")
         
     
@@ -181,58 +180,66 @@ class WorkFlow(Component, ABC):
     ----------------------------
 
     1. Initialization and Argument Validation
-       - When `PipeLine.new()` is called:
-           * The pipeline verifies that the workflow exists and is properly defined.
-           * All workflow-specific arguments (`args`) should be checked against the workflow's
-             template to ensure completeness and correctness.
-           * Duplicate configurations (same args) should be detected and prevented.
-       - The workflow must implement a `new(name: str, **kwargs)` method to initialize itself
+
+       - When ``PipeLine.new()`` is called:
+
+         * The pipeline verifies that the workflow exists and is properly defined.
+         * All workflow-specific arguments (``args``) should be checked against the workflow's
+           template to ensure completeness and correctness.
+         * Duplicate configurations (same args) should be detected and prevented.
+
+       - The workflow must implement a ``new(args)`` method to initialize itself
          with workflow-specific arguments.
 
     2. Preparation
-       - The workflow's `prepare()` method is called by the pipeline to initialize
+
+       - The workflow's ``prepare()`` method is called by the pipeline to initialize
          all necessary components or resources required for execution.
        - Workflow implementations should convert any required objects or configuration
-         entries from the pipeline config (`self.P.cnfg`) into Python objects here.
-       - After `prepare()` completes, `run()` should be safe to execute.
+         entries from the pipeline config (``self.P.cnfg``) into Python objects here.
+       - After ``prepare()`` completes, ``run()`` should be safe to execute.
 
     3. Execution
-       - The workflow's `run()` method is called by the pipeline when execution starts.
-       - `run()` should implement the main computation or processing according to the workflow's purpose.
-       - Workflows should assume that `prepare()` has already been called.
+
+       - The workflow's ``run()`` method is called by the pipeline when execution starts.
+       - ``run()`` should implement the main computation or processing according to the workflow's purpose.
+       - Workflows should assume that ``prepare()`` has already been called.
 
     4. Path Management
-       - Workflows must implement `get_path(of: str, args: Optional[Dict] = None) -> str`.
+
+       - Workflows must implement ``get_path(of: str, pplid: Optional[str] = None, args: Optional[Dict] = None) -> Union[str, Path]``.
        - The pipeline only handles the path for the configuration file; all other paths
          are redirected to the workflow.
-       - All output, intermediate, or artifact paths should be tracked in `self.paths`.
+       - All output, intermediate, or artifact paths should be tracked in ``self.paths``.
        - Avoid hard-coded paths; always generate paths dynamically so pipelines can move or copy artifacts safely.
 
     5. Optional Methods
-       - `clean()`: Delete temporary files, cached outputs, or intermediate artifacts.
-       - `status() -> str`: Return workflow status or progress information.
+
+       - ``clean()``: Delete temporary files, cached outputs, or intermediate artifacts.
+       - ``status() -> Dict[str, Any]``: Return workflow status or progress information.
        - These methods are called by the pipeline when needed.
 
     6. Best Practices
+
        - Ensure deterministic behavior: same inputs should produce the same outputs.
        - Handle missing resources or exceptions gracefully with clear error messages.
        - Use consistent naming for workflow IDs, versions, and artifact paths.
-       - Load components dynamically via `self.load_component`.
+       - Load components dynamically via ``self.load_component``.
        - Workflows should be independent of any specific domain or technology.
 
     ----------------------------
     REQUIRED METHODS
     ----------------------------
-    - new(self, name: str, **kwargs)
-    - prepare(self, *args, **kwargs)
-    - run(self, *args, **kwargs)
-    - get_path(self, of: str, args: Optional[Dict] = None) -> str
+    - ``new(self, args)``
+    - ``prepare(self, *args, **kwargs)``
+    - ``run(self, *args, **kwargs)``
+    - ``get_path(self, of: str, pplid: Optional[str] = None, args: Optional[Dict] = None) -> Union[str, Path]``
 
     ----------------------------
     OPTIONAL METHODS
     ----------------------------
-    - clean(self, *args, **kwargs)
-    - status(self, *args, **kwargs) -> str
+    - ``clean(self, *args, **kwargs)``
+    - ``status(self, *args, **kwargs) -> Dict[str, Any]``
     """
 
     @abstractmethod
@@ -272,7 +279,7 @@ class WorkFlow(Component, ABC):
         pass
 
 
-    def status(self) -> str:
+    def status(self) -> Dict[str, Any]:
         """
         Return the current status or progress of the workflow.
         """

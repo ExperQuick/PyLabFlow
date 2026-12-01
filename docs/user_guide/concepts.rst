@@ -78,7 +78,7 @@ It defines *what happens* and *in what sequence* but does not fix the data or mo
     {
         "workflow": {
             "loc": "components.training.supervised_training",
-            "template": ["load_data", "build_model", "train", "evaluate"]
+            "args": {}
         },
         "args": {
             "load_data": {"loc": "components.data.load_dataset", "args": {"path": "data/train.csv"}},
@@ -138,9 +138,9 @@ which stores:
 - You can create many pipelines from a single workflow with different component arguments.
 - You can rerun or resume a pipeline at any stage.
 - Pipelines can be programmatically filtered, grouped, and compared using utilities like:
-  - :func:`experiment.get_ppl_status`
-  - :func:`experiment.filter_ppls`
-  - :func:`experiment.group_by_common_columns`
+  - :func:`plf.experiment.get_ppl_status`
+  - :func:`plf.experiment.filter_ppls`
+  - :func:`plf.experiment.group_by_common_columns`
 
 
 ------------------------------

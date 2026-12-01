@@ -1,3 +1,8 @@
+.. image:: _static/logo.svg
+   :alt: PyLabFlow Logo
+   :width: 160px
+   :align: center
+
 PyLabFlow documentation
 ============================
 
@@ -8,5 +13,4 @@ PyLabFlow documentation
    user_guide/quickstart
    user_guide/index
    api/api
-   manual/index
    changelog/index

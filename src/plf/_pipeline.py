@@ -84,40 +84,33 @@ class PipeLine:
         args: Optional[Dict] = None
     ) -> str:
         """
-            Generate a standardized file path for various experiment artifacts.
+        Generate a standardized file path for experiment artifacts.
 
-            Constructs and returns a file path based on the type of file (`of`), experiment ID,
-            epoch number, and batch index, where applicable. Automatically creates necessary
-            directories if they do not exist.
+        For ``of == "config"``, returns ``Configs/<pplid>.json`` under
+        ``settings["data_path"]``. For all other artifact types, delegates to
+        ``self.workflow.get_path(of=of, pplid=pplid, args=args)``. Automatically
+        creates parent directories if they do not exist.
 
-            Parameters
-            ----------
-            of : str
-                The type of file to retrieve the path for. Supported values:
-                - "config": Configuration file path.
-                - "weight": Model weights file path.
-                - "gradient": Saved gradients file path.
-                - "history": Training history file path.
-                - "quick": Quick config file path.
-            pplid : str, optional
-                Experiment ID. If not provided, uses the currently set `self.pplid`.
-            epoch : int, optional
-                Epoch number. Required for weight and gradient file paths.
-                For weights, if not specified, the best epoch from config is used.
-            batch : int, optional
-                Batch index, required for gradient file paths.
+        Parameters
+        ----------
+        of : str
+            The type of artifact path to retrieve (e.g., ``"config"`` or any
+            workflow-defined key in ``self.workflow.paths``).
+        pplid : str, optional
+            Pipeline ID. If not provided, uses ``self.pplid``.
+        args : dict, optional
+            Additional keyword/config arguments passed through to
+            ``self.workflow.get_path``.
 
-            Returns
-            -------
-            str
-                Full path to the specified artifact as a string with forward slashes.
+        Returns
+        -------
+        str
+            Full path to the specified artifact as a string with forward slashes.
 
-            Raises
-            ------
-            ValueError
-                If `pplid` is not set or invalid.
-                If required parameters (`epoch`, `batch`) are missing for gradient paths.
-                If the `of` argument is not one of the supported values.
+        Raises
+        ------
+        ValueError
+            If ``pplid`` is not set or invalid.
         """
         pplid = pplid or self.pplid
         if not pplid:
@@ -394,9 +387,10 @@ class PipeLine:
         logid = self.is_running()
         if logid:
             self.__db.execute(
-                "UPDATE runnings SET parity = ? WHERE logid = ?", ('stop', logid)
+                "UPDATE runnings SET parity = ? WHERE logid = ? AND pplid = ?",
+                ("stop", logid, self.pplid),
             )
-            print(f"ppid:{self.pplid} will be stopped at logid:{logid} after current iteration")
+            print(f"pplid:{self.pplid} will be stopped at logid:{logid} after current iteration")
         else:
             print("it is not running anywhere")
     

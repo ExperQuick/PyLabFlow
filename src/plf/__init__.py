@@ -17,9 +17,9 @@ PyLabFlow
 
 This is your go-to offline solution for managing experiments with ease.
 Run experiments securely on your local machine, no data sharing with 3rd parties.
-Need more power? Seamlesslytrasfer your setup to a high-end system without any reconfiguration.
-Wheather you are on a laptop or a workstation, LwFlow ensures flexibility and privacy,
-allowingyou to experiment anywhere, anytime, without internet dependency.
+Need more power? Seamlessly transfer your setup to a high-end system without any reconfiguration.
+Whether you are on a laptop or a workstation, PyLabFlow ensures flexibility and privacy,
+allowing you to experiment anywhere, anytime, without internet dependency.
 [Read more at github](https://github.com/ExperQuick/PyLabFlow)
 
 

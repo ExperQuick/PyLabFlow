@@ -46,7 +46,7 @@ Quick Start
 
    Execute the files in order:
 
-   - `setup.py`
+   - `setup.ipynb`
    - `experiment.ipynb`
    - `Monitor.ipynb`
 

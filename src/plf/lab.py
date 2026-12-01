@@ -5,8 +5,9 @@ create or use our lab
 from pathlib import Path
 import os
 import json
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional
+from uuid import uuid4
 import pandas as pd
 
 
@@ -164,9 +165,9 @@ def lab_setup(settings_path: Optional[str]) -> None:
         if "lab_role" not in settings:
             settings["lab_role"] = "base"  # or some default value
             # Update the JSON settings file
-            settings_path = settings.get("settings_path")
-            if settings_path:
-                with open(settings_path, "w") as f:
+            target_path = settings.get("setting_path") or settings.get("settings_path") or settings_path
+            if target_path:
+                with open(target_path, "w", encoding="utf-8") as f:
                     json.dump(settings, f, indent=4)
     else:
         raise ValueError("Provide either settings_path or settings for lab setup")
@@ -232,7 +233,7 @@ def create_clone(name, desc="", clone_type="remote", clone_id=None):
         while True:
             clone_id = (
                 "cl_"
-                + datetime.utcnow().strftime("%Y%m%d_%H%M%S")
+                + datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
                 + "_"
                 + uuid4().hex[:6]
             )
@@ -247,7 +248,7 @@ def create_clone(name, desc="", clone_type="remote", clone_id=None):
         "clone_type": clone_type,
         "name": name,
         "desc": desc,
-        "created_at": datetime.utcnow().isoformat(),
+        "created_at": datetime.now(timezone.utc).isoformat(),
         "transfers": []
     }
 
@@ -283,7 +284,7 @@ def init_clone(
         "project_name": project_name,
         "project_dir": project_dir,
         "component_dir": component_dir,
-
+        "data_path": data_path,
     }
 
     # -----------------------------
@@ -318,7 +319,7 @@ def init_clone(
     # -----------------------------
     # Activate lab
     # -----------------------------
-    set_shared_data(settings)
+    set_shared_data(settings, "log0")
     register_libs_path(component_dir)
 
     return settings_path
